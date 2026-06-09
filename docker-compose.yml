@@ -19,6 +19,7 @@ services:
       QUEUE_CONNECTION: rabbitmq
       RABBITMQ_QUEUE: notifications
       CACHE_STORE: redis
+      IDEMPOTENCY_CACHE_STORE: redis
       RUN_MIGRATIONS: "true"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
@@ -52,6 +53,7 @@ services:
       QUEUE_CONNECTION: rabbitmq
       RABBITMQ_QUEUE: notifications
       CACHE_STORE: redis
+      IDEMPOTENCY_CACHE_STORE: redis
       RUN_MIGRATIONS: "false"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
