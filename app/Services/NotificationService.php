@@ -7,6 +7,7 @@ use App\Enums\NotificationPriority;
 use App\Enums\NotificationStatus;
 use App\Models\BulkRequest;
 use App\Models\Notification;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -55,5 +56,17 @@ class NotificationService
                 'created' => true,
             ];
         });
+    }
+
+    public function listForSubscriber(
+        string $subscriberId,
+        ?NotificationStatus $status = null,
+        int $perPage = 20,
+    ): LengthAwarePaginator {
+        return Notification::query()
+            ->where('subscriber_id', $subscriberId)
+            ->when($status !== null, fn ($query) => $query->where('status', $status->value))
+            ->orderByDesc('created_at')
+            ->paginate($perPage);
     }
 }
