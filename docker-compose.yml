@@ -16,7 +16,8 @@ services:
       DB_PASSWORD: secret
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      QUEUE_CONNECTION: database
+      QUEUE_CONNECTION: rabbitmq
+      RABBITMQ_QUEUE: notifications
       CACHE_STORE: redis
       RUN_MIGRATIONS: "true"
       RABBITMQ_HOST: rabbitmq
@@ -48,7 +49,8 @@ services:
       DB_PASSWORD: secret
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      QUEUE_CONNECTION: database
+      QUEUE_CONNECTION: rabbitmq
+      RABBITMQ_QUEUE: notifications
       CACHE_STORE: redis
       RUN_MIGRATIONS: "false"
       RABBITMQ_HOST: rabbitmq
@@ -65,7 +67,7 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    command: php artisan queue:work database --queue=notifications --sleep=3 --tries=3
+    command: php artisan queue:work rabbitmq --queue=notifications --sleep=3 --tries=3
 
   postgres:
     image: postgres:16-alpine

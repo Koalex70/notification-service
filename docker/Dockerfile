@@ -10,7 +10,7 @@ RUN apk add --no-cache \
     bash \
     linux-headers \
     $PHPIZE_DEPS \
-    && docker-php-ext-install pdo pdo_pgsql pcntl bcmath zip \
+    && docker-php-ext-install pdo pdo_pgsql pcntl bcmath zip sockets \
     && pecl install redis \
     && docker-php-ext-enable redis \
     && apk del $PHPIZE_DEPS linux-headers

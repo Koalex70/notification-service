@@ -2,9 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\NotificationChannel;
-use App\Enums\NotificationPriority;
 use App\Enums\NotificationStatus;
+use App\Jobs\SendNotificationJob;
 use App\Models\BulkRequest;
 use App\Models\Notification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -49,6 +48,14 @@ class NotificationService
             ])->all();
 
             Notification::query()->insert($notifications);
+
+            $notificationIds = array_column($notifications, 'id');
+
+            DB::afterCommit(function () use ($notificationIds): void {
+                foreach ($notificationIds as $notificationId) {
+                    SendNotificationJob::dispatch($notificationId);
+                }
+            });
 
             return [
                 'bulk_request_id' => $bulkRequest->id,

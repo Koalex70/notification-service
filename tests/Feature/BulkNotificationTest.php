@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\NotificationStatus;
+use App\Jobs\SendNotificationJob;
 use App\Models\BulkRequest;
 use App\Models\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -15,6 +17,8 @@ class BulkNotificationTest extends TestCase
 
     public function test_bulk_notification_creates_queued_records(): void
     {
+        Queue::fake();
+
         $response = $this->postJson('/api/v1/notifications/bulk', [
             'channel' => 'sms',
             'priority' => 'transactional',
@@ -34,6 +38,8 @@ class BulkNotificationTest extends TestCase
             'subscriber_id' => 'user-1',
             'status' => NotificationStatus::Queued->value,
         ]);
+
+        Queue::assertPushed(SendNotificationJob::class, 2);
     }
 
     public function test_bulk_notification_requires_idempotency_key(): void
@@ -51,6 +57,8 @@ class BulkNotificationTest extends TestCase
 
     public function test_duplicate_idempotency_key_returns_existing_bulk_request(): void
     {
+        Queue::fake();
+
         $key = (string) Str::uuid();
 
         $first = $this->postJson('/api/v1/notifications/bulk', [
@@ -76,5 +84,6 @@ class BulkNotificationTest extends TestCase
 
         $this->assertEquals(1, BulkRequest::count());
         $this->assertEquals(1, Notification::count());
+        Queue::assertPushed(SendNotificationJob::class, 1);
     }
 }
