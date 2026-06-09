@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\NotificationPriority;
 use App\Enums\NotificationStatus;
 use App\Exceptions\ProviderTemporaryFailureException;
 use App\Jobs\SendNotificationJob;
@@ -36,7 +37,8 @@ class SendNotificationJobTest extends TestCase
             'provider_ref' => 'sms-existing',
         ]);
 
-        (new SendNotificationJob($notification->id))->handle(app(NotificationSender::class));
+        (new SendNotificationJob($notification->id, NotificationPriority::Transactional))
+            ->handle(app(NotificationSender::class));
 
         $this->assertDatabaseHas('notifications', [
             'id' => $notification->id,
@@ -47,10 +49,18 @@ class SendNotificationJobTest extends TestCase
 
     public function test_job_uses_rabbitmq_connection_and_notifications_queue(): void
     {
-        $job = new SendNotificationJob('notification-id');
+        $job = new SendNotificationJob('notification-id', NotificationPriority::Transactional);
 
         $this->assertSame('rabbitmq', $job->connection);
         $this->assertSame('notifications', $job->queue);
+        $this->assertSame(10, $job->priority);
+    }
+
+    public function test_job_sets_lower_priority_for_marketing(): void
+    {
+        $job = new SendNotificationJob('notification-id', NotificationPriority::Marketing);
+
+        $this->assertSame(1, $job->priority);
     }
 
     public function test_job_delivers_notification_via_mock_provider(): void
@@ -71,7 +81,8 @@ class SendNotificationJobTest extends TestCase
             'status' => NotificationStatus::Queued,
         ]);
 
-        (new SendNotificationJob($notification->id))->handle(app(NotificationSender::class));
+        (new SendNotificationJob($notification->id, NotificationPriority::Transactional))
+            ->handle(app(NotificationSender::class));
 
         $notification->refresh();
 
@@ -99,7 +110,8 @@ class SendNotificationJobTest extends TestCase
             'status' => NotificationStatus::Queued,
         ]);
 
-        (new SendNotificationJob($notification->id))->handle(app(NotificationSender::class));
+        (new SendNotificationJob($notification->id, NotificationPriority::Marketing))
+            ->handle(app(NotificationSender::class));
 
         $notification->refresh();
 
@@ -127,12 +139,13 @@ class SendNotificationJobTest extends TestCase
 
         $this->expectException(ProviderTemporaryFailureException::class);
 
-        (new SendNotificationJob($notification->id))->handle(app(NotificationSender::class));
+        (new SendNotificationJob($notification->id, NotificationPriority::Transactional))
+            ->handle(app(NotificationSender::class));
     }
 
     public function test_backoff_returns_jittered_delays(): void
     {
-        $backoff = (new SendNotificationJob('notification-id'))->backoff();
+        $backoff = (new SendNotificationJob('notification-id', NotificationPriority::Transactional))->backoff();
 
         $this->assertCount(3, $backoff);
         $this->assertGreaterThanOrEqual(4, $backoff[0]);

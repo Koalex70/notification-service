@@ -51,9 +51,9 @@ class NotificationService
 
             $notificationIds = array_column($notifications, 'id');
 
-            DB::afterCommit(function () use ($notificationIds): void {
+            DB::afterCommit(function () use ($notificationIds, $data): void {
                 foreach ($notificationIds as $notificationId) {
-                    SendNotificationJob::dispatch($notificationId);
+                    SendNotificationJob::dispatch($notificationId, $data['priority']);
                 }
             });
 

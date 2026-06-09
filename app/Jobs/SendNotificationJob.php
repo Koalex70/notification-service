@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\NotificationPriority;
 use App\Enums\NotificationStatus;
 use App\Exceptions\ProviderTemporaryFailureException;
 use App\Models\Notification;
@@ -16,6 +17,8 @@ class SendNotificationJob implements ShouldQueue
 
     public int $tries = 3;
 
+    public int $priority;
+
     public function backoff(): array
     {
         return [
@@ -27,7 +30,9 @@ class SendNotificationJob implements ShouldQueue
 
     public function __construct(
         public string $notificationId,
+        NotificationPriority $notificationPriority,
     ) {
+        $this->priority = $notificationPriority->queuePriority();
         $this->onConnection('rabbitmq');
         $this->onQueue('notifications');
     }

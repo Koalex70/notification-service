@@ -67,7 +67,7 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-    command: php artisan queue:work rabbitmq --queue=notifications --sleep=3 --tries=3
+    command: php artisan queue:work rabbitmq --queue=notifications --sleep=3 --tries=3 --max-priority=10
 
   postgres:
     image: postgres:16-alpine

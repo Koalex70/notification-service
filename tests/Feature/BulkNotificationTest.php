@@ -40,6 +40,23 @@ class BulkNotificationTest extends TestCase
         ]);
 
         Queue::assertPushed(SendNotificationJob::class, 2);
+        Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->priority === 10);
+    }
+
+    public function test_bulk_notification_dispatches_marketing_jobs_with_low_priority(): void
+    {
+        Queue::fake();
+
+        $this->postJson('/api/v1/notifications/bulk', [
+            'channel' => 'email',
+            'priority' => 'marketing',
+            'message' => 'Sale',
+            'subscriber_ids' => ['user-1'],
+        ], [
+            'Idempotency-Key' => (string) Str::uuid(),
+        ])->assertStatus(202);
+
+        Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->priority === 1);
     }
 
     public function test_bulk_notification_requires_idempotency_key(): void
