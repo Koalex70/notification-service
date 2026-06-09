@@ -3,7 +3,10 @@
 namespace App\Jobs;
 
 use App\Enums\NotificationStatus;
+use App\Exceptions\ProviderTemporaryFailureException;
 use App\Models\Notification;
+use App\Providers\Notification\ProviderResultStatus;
+use App\Services\NotificationSender;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -29,13 +32,41 @@ class SendNotificationJob implements ShouldQueue
         $this->onQueue('notifications');
     }
 
-    public function handle(): void
+    public function handle(NotificationSender $sender): void
     {
         $notification = Notification::query()->find($this->notificationId);
 
-        if ($notification === null || $notification->status !== NotificationStatus::Queued) {
+        if ($notification === null) {
             return;
         }
 
+        if (in_array($notification->status, [NotificationStatus::Delivered, NotificationStatus::Dropped], true)) {
+            return;
+        }
+
+        if ($notification->status === NotificationStatus::Queued) {
+            $notification->update([
+                'status' => NotificationStatus::Sent,
+                'sent_at' => now(),
+            ]);
+        }
+
+        $result = $sender->send($notification->fresh());
+
+        match ($result->status) {
+            ProviderResultStatus::Success => $notification->update([
+                'status' => NotificationStatus::Delivered,
+                'provider_ref' => $result->providerRef,
+                'delivered_at' => now(),
+                'error_message' => null,
+            ]),
+            ProviderResultStatus::PermanentFailure => $notification->update([
+                'status' => NotificationStatus::Dropped,
+                'error_message' => $result->errorMessage,
+            ]),
+            ProviderResultStatus::TemporaryFailure => throw new ProviderTemporaryFailureException(
+                $result->errorMessage ?? 'Provider temporarily unavailable',
+            ),
+        };
     }
 }
