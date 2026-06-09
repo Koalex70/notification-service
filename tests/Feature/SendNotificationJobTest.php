@@ -8,8 +8,10 @@ use App\Exceptions\ProviderTemporaryFailureException;
 use App\Jobs\SendNotificationJob;
 use App\Models\BulkRequest;
 use App\Models\Notification;
+use App\Providers\Notification\ProviderResult;
 use App\Services\NotificationSender;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
 use Tests\TestCase;
 
 class SendNotificationJobTest extends TestCase
@@ -141,6 +143,85 @@ class SendNotificationJobTest extends TestCase
 
         (new SendNotificationJob($notification->id, NotificationPriority::Transactional))
             ->handle(app(NotificationSender::class));
+
+        $notification->refresh();
+
+        $this->assertSame(NotificationStatus::Sent, $notification->status);
+        $this->assertSame(1, $notification->attempts);
+        $this->assertSame('SMS gateway temporarily unavailable', $notification->error_message);
+    }
+
+    public function test_job_retries_and_delivers_after_temporary_failure(): void
+    {
+        $bulkRequest = BulkRequest::query()->create([
+            'idempotency_key' => 'job-key-5',
+            'channel' => 'sms',
+            'priority' => 'transactional',
+            'message' => 'Test',
+        ]);
+
+        $notification = Notification::query()->create([
+            'bulk_request_id' => $bulkRequest->id,
+            'subscriber_id' => 'fail-temp-user',
+            'channel' => 'sms',
+            'message' => 'Test',
+            'priority' => 'transactional',
+            'status' => NotificationStatus::Queued,
+        ]);
+
+        $sender = Mockery::mock(NotificationSender::class);
+        $sender->shouldReceive('send')
+            ->twice()
+            ->andReturn(
+                ProviderResult::temporaryFailure('Gateway timeout'),
+                ProviderResult::success('sms-retry-ok'),
+            );
+
+        $job = new SendNotificationJob($notification->id, NotificationPriority::Transactional);
+
+        try {
+            $job->handle($sender);
+        } catch (ProviderTemporaryFailureException) {
+        }
+
+        $job->handle($sender);
+
+        $notification->refresh();
+
+        $this->assertSame(NotificationStatus::Delivered, $notification->status);
+        $this->assertSame(2, $notification->attempts);
+        $this->assertSame('sms-retry-ok', $notification->provider_ref);
+        $this->assertNotNull($notification->delivered_at);
+    }
+
+    public function test_failed_marks_notification_as_dropped_after_retries(): void
+    {
+        $bulkRequest = BulkRequest::query()->create([
+            'idempotency_key' => 'job-key-6',
+            'channel' => 'sms',
+            'priority' => 'transactional',
+            'message' => 'Test',
+        ]);
+
+        $notification = Notification::query()->create([
+            'bulk_request_id' => $bulkRequest->id,
+            'subscriber_id' => 'fail-temp-user',
+            'channel' => 'sms',
+            'message' => 'Test',
+            'priority' => 'transactional',
+            'status' => NotificationStatus::Sent,
+            'sent_at' => now(),
+            'attempts' => 3,
+            'error_message' => 'Gateway timeout',
+        ]);
+
+        $job = new SendNotificationJob($notification->id, NotificationPriority::Transactional);
+        $job->failed(new ProviderTemporaryFailureException('Gateway timeout'));
+
+        $notification->refresh();
+
+        $this->assertSame(NotificationStatus::Dropped, $notification->status);
+        $this->assertSame('Gateway timeout', $notification->error_message);
     }
 
     public function test_backoff_returns_jittered_delays(): void

@@ -10,6 +10,7 @@ use App\Providers\Notification\ProviderResultStatus;
 use App\Services\NotificationSender;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Throwable;
 
 class SendNotificationJob implements ShouldQueue
 {
@@ -56,6 +57,8 @@ class SendNotificationJob implements ShouldQueue
             ]);
         }
 
+        $notification->increment('attempts');
+
         $result = $sender->send($notification->fresh());
 
         match ($result->status) {
@@ -69,9 +72,35 @@ class SendNotificationJob implements ShouldQueue
                 'status' => NotificationStatus::Dropped,
                 'error_message' => $result->errorMessage,
             ]),
-            ProviderResultStatus::TemporaryFailure => throw new ProviderTemporaryFailureException(
-                $result->errorMessage ?? 'Provider temporarily unavailable',
-            ),
+            ProviderResultStatus::TemporaryFailure => null,
         };
+
+        if ($result->status === ProviderResultStatus::TemporaryFailure) {
+            $notification->update([
+                'error_message' => $result->errorMessage,
+            ]);
+
+            throw new ProviderTemporaryFailureException(
+                $result->errorMessage ?? 'Provider temporarily unavailable',
+            );
+        }
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $notification = Notification::query()->find($this->notificationId);
+
+        if ($notification === null) {
+            return;
+        }
+
+        if (in_array($notification->status, [NotificationStatus::Delivered, NotificationStatus::Dropped], true)) {
+            return;
+        }
+
+        $notification->update([
+            'status' => NotificationStatus::Dropped,
+            'error_message' => $exception?->getMessage() ?? 'Delivery failed after maximum retries',
+        ]);
     }
 }
