@@ -93,7 +93,7 @@ class BulkNotificationTest extends TestCase
         ], ['Idempotency-Key' => $key]);
 
         $first->assertStatus(202);
-        $second->assertStatus(202)
+        $second->assertStatus(200)
             ->assertJson([
                 'bulk_request_id' => $first->json('bulk_request_id'),
                 'notifications_queued' => 1,

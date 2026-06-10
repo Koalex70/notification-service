@@ -23,12 +23,12 @@ class IdempotencyMiddleware
         }
 
         if ($cached = $this->idempotencyService->getCachedResponse($idempotencyKey)) {
-            return response()->json($cached['body'], $cached['status']);
+            return $this->replayCachedResponse($cached['body']);
         }
 
         if (! $this->idempotencyService->acquireLock($idempotencyKey)) {
             if ($cached = $this->idempotencyService->getCachedResponse($idempotencyKey)) {
-                return response()->json($cached['body'], $cached['status']);
+                return $this->replayCachedResponse($cached['body']);
             }
 
             return response()->json([
@@ -51,5 +51,10 @@ class IdempotencyMiddleware
         } finally {
             $this->idempotencyService->releaseLock($idempotencyKey);
         }
+    }
+
+    private function replayCachedResponse(array $body): JsonResponse
+    {
+        return response()->json($body, 200);
     }
 }

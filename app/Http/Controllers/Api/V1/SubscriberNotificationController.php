@@ -8,6 +8,7 @@ use App\Http\Requests\ListSubscriberNotificationsRequest;
 use App\Http\Resources\NotificationResource;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
+use OpenApi\Attributes as OA;
 
 class SubscriberNotificationController extends Controller
 {
@@ -15,6 +16,51 @@ class SubscriberNotificationController extends Controller
         private readonly NotificationService $notificationService,
     ) {}
 
+    #[OA\Get(
+        path: '/api/v1/subscribers/{subscriberId}/notifications',
+        operationId: 'listSubscriberNotifications',
+        description: 'Возвращает список уведомлений подписчика с пагинацией и опциональным фильтром по статусу.',
+        summary: 'Статусы уведомлений подписчика',
+        tags: ['Notifications'],
+        parameters: [
+            new OA\Parameter(
+                name: 'subscriberId',
+                in: 'path',
+                required: true,
+                schema: new OA\Schema(type: 'string', example: 'user-1'),
+            ),
+            new OA\Parameter(
+                name: 'status',
+                in: 'query',
+                required: false,
+                schema: new OA\Schema(type: 'string', enum: ['queued', 'sent', 'delivered', 'dropped']),
+            ),
+            new OA\Parameter(
+                name: 'page',
+                in: 'query',
+                required: false,
+                schema: new OA\Schema(type: 'integer', minimum: 1, default: 1),
+            ),
+            new OA\Parameter(
+                name: 'per_page',
+                in: 'query',
+                required: false,
+                schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 20),
+            ),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Список уведомлений',
+                content: new OA\JsonContent(ref: '#/components/schemas/SubscriberNotificationsResponse'),
+            ),
+            new OA\Response(
+                response: 422,
+                description: 'Ошибка валидации',
+                content: new OA\JsonContent(ref: '#/components/schemas/ValidationError'),
+            ),
+        ],
+    )]
     public function index(string $subscriberId, ListSubscriberNotificationsRequest $request): JsonResponse
     {
         $paginator = $this->notificationService->listForSubscriber(

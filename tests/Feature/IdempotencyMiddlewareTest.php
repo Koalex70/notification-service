@@ -42,7 +42,7 @@ class IdempotencyMiddlewareTest extends TestCase
         ], ['Idempotency-Key' => $key]);
 
         $first->assertStatus(202);
-        $second->assertStatus(202)
+        $second->assertStatus(200)
             ->assertJson($first->json());
 
         Queue::assertPushed(SendNotificationJob::class, 1);
